@@ -1,0 +1,13 @@
+name: Generar Keystore
+on: workflow_dispatch
+jobs:
+  gen:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Crear debug.keystore y mostrar Base64
+        run: |
+          keytool -genkey -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          echo "=== COPIA DESDE LA SIGUIENTE LINEA ==="
+          base64 -w 0 debug.keystore
+          echo ""
+          echo "=== HASTA LA LINEA ANTERIOR ==="
