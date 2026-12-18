@@ -247,11 +247,7 @@ fun TvApp(
                 allowPhoneSignIn = false,
             )
         }
-
-        val pendingUpdate = update
-        if (pendingUpdate != null && !updateDismissed && !isRunningSetup && !showAccountDialog) {
-            TvUpdateDialog(update = pendingUpdate, onDismiss = { updateDismissed = true })
-        }
+ // Actualizaciones automáticas desactivadas en build personalizada
     }
 }
 
