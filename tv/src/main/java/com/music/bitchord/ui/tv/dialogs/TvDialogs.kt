@@ -114,6 +114,10 @@ import com.music.bitchord.ui.tv.theme.TvGlass
 import com.music.bitchord.ui.tv.theme.TvType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import com.music.bitchord.data.sources.SourceConfig
+import com.music.bitchord.data.sources.SourceHealth
+import com.music.bitchord.data.sources.SourceKind
+import com.music.bitchord.data.sources.SourceRegistry
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
@@ -1345,6 +1349,101 @@ fun TvLyricsSourcesDialog(onDismiss: () -> Unit) {
         Spacer(modifier = Modifier.height(14.dp))
         TvDialogButton(text = "Reset to Default", onClick = AppSettings::resetLyricsSourceSettings)
         Spacer(modifier = Modifier.height(6.dp))
+        TvDialogButton(text = "Done", onClick = onDismiss)
+    }
+}
+@Composable
+fun TvAddonsDialog(onDismiss: () -> Unit) {
+    val configs by SourceRegistry.configs.collectAsState()
+    val userSources = remember(configs) { configs.filter { it.kind.isUserAdded } }
+    var urlInput by remember { mutableStateOf("") }
+    var statusText by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    TvDialog(
+        title = "Lossless & Atmos Addons",
+        message = statusText ?: "Paste or type an addon URL (e.g. Aurix). Select an installed addon to toggle On/Off, or press Left to remove it.",
+        width = 560.dp,
+        onDismissRequest = onDismiss,
+    ) {
+        TvTextField(
+            value = urlInput,
+            onValueChange = {
+                urlInput = it
+                statusText = null
+            },
+            placeholder = "https://your-addon-url.com",
+            modifier = Modifier.tvInitialFocus(),
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        TvDialogButton(
+            text = if (busy) "Checking Addon..." else "Add Addon",
+            enabled = !busy && urlInput.isNotBlank(),
+            onClick = {
+                val raw = urlInput.trim()
+                if (raw.isBlank()) return@TvDialogButton
+                busy = true
+                statusText = "Connecting to addon..."
+                scope.launch {
+                    val identified = SourceRegistry.identify(raw)
+                    identified.fold(
+                        onSuccess = { config ->
+                            val dup = SourceRegistry.duplicateOf(config.baseUrl)
+                            if (dup != null) {
+                                statusText = "Already added: ${dup.displayName}"
+                            } else {
+                                SourceRegistry.add(config.copy(enabled = true))
+                                val health = SourceRegistry.probeCandidate(config)
+                                statusText = when (health) {
+                                    is SourceHealth.Ok -> "Added: ${config.displayName}"
+                                    is SourceHealth.Unreachable -> "Added (offline right now): ${health.reason}"
+                                    is SourceHealth.Rejected -> "Added with warning: ${health.reason}"
+                                }
+                                urlInput = ""
+                            }
+                        },
+                        onFailure = { err ->
+                            statusText = err.message ?: "Invalid addon URL"
+                        },
+                    )
+                    busy = false
+                }
+            },
+        )
+
+        if (userSources.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(14.dp))
+            LazyColumn(
+                modifier = Modifier.heightIn(max = 220.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                itemsIndexed(userSources, key = { _, item -> item.id }) { _, source ->
+                    TvListRow(
+                        title = source.displayName,
+                        subtitle = source.baseUrl,
+                        value = if (source.enabled) "On" else "Off",
+                        leadingIcon = if (source.enabled) Icons.Rounded.Check else null,
+                        modifier = Modifier.onKeyEvent { event ->
+                            if (event.type == KeyEventType.KeyDown &&
+                                event.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_DPAD_LEFT
+                            ) {
+                                SourceRegistry.remove(source.id)
+                                statusText = "Removed ${source.displayName}"
+                                true
+                            } else {
+                                false
+                            }
+                        },
+                        onClick = {
+                            SourceRegistry.setEnabled(source.id, !source.enabled)
+                        },
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
         TvDialogButton(text = "Done", onClick = onDismiss)
     }
 }
