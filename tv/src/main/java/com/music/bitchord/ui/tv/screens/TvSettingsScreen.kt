@@ -49,9 +49,11 @@ import com.music.bitchord.ui.tv.personalization.AppThemeOption
 import com.music.bitchord.ui.tv.theme.TvDimensions
 import com.music.bitchord.ui.tv.theme.TvGlass
 import com.music.bitchord.ui.tv.theme.TvType
+import com.music.bitchord.data.sources.SourceRegistry
+import com.music.bitchord.ui.tv.dialogs.TvAddonsDialog
 
 // Discord Rich Presence is hidden on TV for now; TvDiscordDialog is kept for when it returns.
-private enum class SettingsSheet { Theme, RefreshRate, Equalizer, Scrobbling, LyricsSources, Update, About }
+private enum class SettingsSheet { Theme, RefreshRate, Equalizer, Scrobbling, LyricsSources, Addons, Update, About }
 
 private const val DefaultBlurb = "Playback, sound and display preferences for BitChord on this TV."
 
@@ -80,6 +82,10 @@ fun TvSettingsScreen(
     val spatial by TvSettings.spatialAudioEnabled.collectAsState()
     val loudness by AppSettings.loudnessNormalization.collectAsState()
     val usbDac by AppSettings.preferUsbDac.collectAsState()
+    val dolbyAtmos by AppSettings.dolbyAtmos.collectAsState()
+    val directStream by AppSettings.directSourceStream.collectAsState()
+    val sourceConfigs by SourceRegistry.configs.collectAsState()
+    val activeAddonsCount = remember(sourceConfigs) { sourceConfigs.count { it.kind.isUserAdded && it.enabled } }
     val syncedLyrics by AppSettings.syncedLyrics.collectAsState()
     val lyricsSources by AppSettings.lyricsSources.collectAsState()
     val canvas by AppSettings.animatedCanvas.collectAsState()
@@ -140,6 +146,57 @@ fun TvSettingsScreen(
                     value = if (signedIn) account?.name ?: "Signed In" else "Sign In",
                     onFocused = { blurb = "Your library, playlists and recommendations come from this account." },
                     onClick = onOpenAccount,
+                )
+            }
+            
+            item { TvListHeader("Sources & Hi-Res") }
+            item {
+                TvListRow(
+                    title = "Addons",
+                    value = if (activeAddonsCount > 0) "$activeAddonsCount Active" else "None",
+                    onFocused = { blurb = "Add lossless FLAC 24-bit and Dolby Atmos (E-AC-3 JOC) addon URLs." },
+                    onClick = { sheet = SettingsSheet.Addons },
+                )
+            }
+            item {
+                TvListRow(
+                    title = "Dolby Atmos",
+                    value = onOff(dolbyAtmos),
+                    onFocused = { blurb = "Request E-AC-3 JOC Dolby Atmos tracks from addons and pass them over HDMI eARC." },
+                    onClick = { AppSettings.setDolbyAtmos(!dolbyAtmos) },
+                )
+            }
+            item {
+                TvListRow(
+                    title = "Direct Source Stream",
+                    value = onOff(directStream),
+                    onFocused = { blurb = "Play straight from your addon with no YouTube-first phase." },
+                    onClick = { AppSettings.setDirectSourceStream(!directStream) },
+                )
+            }
+            item { TvListHeader("Sources & Hi-Res") }
+            item {
+                TvListRow(
+                    title = "Addons",
+                    value = if (activeAddonsCount > 0) "$activeAddonsCount Active" else "None",
+                    onFocused = { blurb = "Add lossless FLAC 24-bit and Dolby Atmos (E-AC-3 JOC) addon URLs." },
+                    onClick = { sheet = SettingsSheet.Addons },
+                )
+            }
+            item {
+                TvListRow(
+                    title = "Dolby Atmos",
+                    value = onOff(dolbyAtmos),
+                    onFocused = { blurb = "Request E-AC-3 JOC Dolby Atmos tracks from addons and pass them over HDMI eARC." },
+                    onClick = { AppSettings.setDolbyAtmos(!dolbyAtmos) },
+                )
+            }
+            item {
+                TvListRow(
+                    title = "Direct Source Stream",
+                    value = onOff(directStream),
+                    onFocused = { blurb = "Play straight from your addon with no YouTube-first phase." },
+                    onClick = { AppSettings.setDirectSourceStream(!directStream) },
                 )
             }
 
@@ -375,6 +432,7 @@ fun TvSettingsScreen(
         SettingsSheet.LyricsSources -> TvLyricsSourcesDialog(onDismiss = { sheet = null })
         SettingsSheet.Update -> update?.let { TvUpdateDialog(update = it, onDismiss = { sheet = null }) }
         SettingsSheet.About -> TvAboutDialog(onDismiss = { sheet = null })
+        SettingsSheet.Addons -> TvAddonsDialog(onDismiss = { sheet = null })
         null -> Unit
     }
 }
