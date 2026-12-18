@@ -4,6 +4,7 @@ name: TV
 # a change under app/, shared/, sharedUi/ or native/ can break it as easily as
 # one under tv/.
 on:
+  workflow_dispatch:
   push:
     branches: [main]
     paths:
@@ -66,15 +67,15 @@ jobs:
           echo "$DEBUG_KEYSTORE_BASE64" | base64 -d > ~/.android/debug.keystore
 
       - run: chmod +x gradlew
+      
+      - name: Build the TV APK
+        run: ./gradlew :tv:assembleProdDebug
 
-      - name: Build the TV dev APK
-        run: ./gradlew :tv:assembleDevDebug
-
-      - name: Upload the TV dev APK
+      - name: Upload the TV APK
         uses: actions/upload-artifact@v4
         with:
-          name: bitchord-tv-dev-debug
-          path: tv/build/outputs/apk/dev/debug/*universal*.apk
+          name: bitchord-tv-custom
+          path: tv/build/outputs/apk/prod/debug/*universal*.apk
 
       - name: Upload build reports
         if: failure()
