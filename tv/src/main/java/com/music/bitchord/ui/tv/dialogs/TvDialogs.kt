@@ -118,6 +118,7 @@ import com.music.bitchord.data.sources.SourceConfig
 import com.music.bitchord.data.sources.SourceHealth
 import com.music.bitchord.data.sources.SourceKind
 import com.music.bitchord.data.sources.SourceRegistry
+import com.music.bitchord.data.sources.addon.AddonQualityOption
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
@@ -1359,11 +1360,47 @@ fun TvAddonsDialog(onDismiss: () -> Unit) {
     var urlInput by remember { mutableStateOf("") }
     var statusText by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var pickingQualityForId by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+
+    val qualityTarget = remember(configs, pickingQualityForId) {
+        pickingQualityForId?.let { id -> configs.firstOrNull { it.id == id } }
+    }
+
+    if (qualityTarget != null && qualityTarget.qualityOptions.isNotEmpty()) {
+        val activeOpt = qualityTarget.activeQuality
+        TvDialog(
+            title = "${qualityTarget.displayName} · Audio quality",
+            message = "Choose which quality tier this addon should serve first.",
+            width = 500.dp,
+            onDismissRequest = { pickingQualityForId = null },
+        ) {
+            LazyColumn(
+                modifier = Modifier.heightIn(max = 300.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                itemsIndexed(qualityTarget.qualityOptions, key = { _, opt -> opt.value }) { index, opt ->
+                    val isSelected = activeOpt?.value == opt.value
+                    TvListRow(
+                        title = opt.label,
+                        trailingIcon = if (isSelected) Icons.Rounded.Check else null,
+                        modifier = Modifier.tvInitialFocus(enabled = isSelected || (activeOpt == null && index == 0)),
+                        onClick = {
+                            SourceRegistry.update(qualityTarget.copy(pickedQuality = opt.value))
+                            pickingQualityForId = null
+                        },
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(14.dp))
+            TvDialogButton(text = "Cancel", onClick = { pickingQualityForId = null })
+        }
+        return
+    }
 
     TvDialog(
         title = "Lossless & Atmos Addons",
-        message = statusText ?: "Paste or type an addon URL (e.g. Aurix). Select an installed addon to toggle On/Off, or press Left to remove it.",
+        message = statusText ?: "Select an addon to change Audio quality (Dolby Atmos / Hi-Res). Press Right to toggle On/Off, or Left to remove.",
         width = 560.dp,
         onDismissRequest = onDismiss,
     ) {
@@ -1393,6 +1430,7 @@ fun TvAddonsDialog(onDismiss: () -> Unit) {
                             if (dup != null) {
                                 statusText = "Already added: ${dup.displayName}"
                             } else {
+                                // Si el addon ofrece opción Atmos, la preselecciona o deja elegirla
                                 SourceRegistry.add(config.copy(enabled = true))
                                 val health = SourceRegistry.probeCandidate(config)
                                 statusText = when (health) {
@@ -1419,24 +1457,33 @@ fun TvAddonsDialog(onDismiss: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 itemsIndexed(userSources, key = { _, item -> item.id }) { _, source ->
+                    val qualityLabel = source.activeQuality?.label ?: if (source.enabled) "On" else "Off"
                     TvListRow(
                         title = source.displayName,
-                        subtitle = source.baseUrl,
+                        subtitle = if (source.enabled) "Quality: $qualityLabel" else "Disabled (Press Right to enable)",
                         value = if (source.enabled) "On" else "Off",
                         leadingIcon = if (source.enabled) Icons.Rounded.Check else null,
                         modifier = Modifier.onKeyEvent { event ->
-                            if (event.type == KeyEventType.KeyDown &&
-                                event.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_DPAD_LEFT
-                            ) {
-                                SourceRegistry.remove(source.id)
-                                statusText = "Removed ${source.displayName}"
-                                true
-                            } else {
-                                false
+                            if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
+                            when (event.nativeKeyEvent.keyCode) {
+                                KeyEvent.KEYCODE_DPAD_LEFT -> {
+                                    SourceRegistry.remove(source.id)
+                                    statusText = "Removed ${source.displayName}"
+                                    true
+                                }
+                                KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                                    SourceRegistry.setEnabled(source.id, !source.enabled)
+                                    true
+                                }
+                                else -> false
                             }
                         },
                         onClick = {
-                            SourceRegistry.setEnabled(source.id, !source.enabled)
+                            if (source.qualityOptions.isNotEmpty()) {
+                                pickingQualityForId = source.id
+                            } else {
+                                SourceRegistry.setEnabled(source.id, !source.enabled)
+                            }
                         },
                     )
                 }
